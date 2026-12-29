@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Bear Valley conditions</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0c4d40">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>
+:root{--bg:#0c4d40;--deep:#083a30;--ink:#fff;--soft:#d3e2de;--line:#ffffff2e;--warn:#ffd666}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#08332a;--deep:#05241d}}
+:root[data-theme=dark]{--bg:#08332a;--deep:#05241d}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);color-scheme:dark;font:16px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,system-ui,sans-serif;overflow-x:clip}
+.in{max-width:680px;margin:auto;padding-inline:max(20px,env(safe-area-inset-left)) max(20px,env(safe-area-inset-right))}
+header{padding-top:calc(24px + env(safe-area-inset-top))}
+h1{font-size:20px;line-height:1.2;margin:0}
+h2{font-size:20px;line-height:1.25;margin:0 0 8px}
+p{margin:0}
+.soft{color:var(--soft)}
+.big{font-size:clamp(44px,14vw,64px);font-weight:700;line-height:1.05;margin:4px 0 6px;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.top{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:28px}
+.alert{display:block;margin-top:20px;padding:14px 16px;border-radius:14px;background:var(--warn);color:#2b2100;font-weight:600;text-decoration:none}
+.tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:28px 0 24px}
+button{font:600 15px/1 inherit;font-family:inherit;height:44px;border:0;border-radius:22px;background:var(--line);color:var(--ink);cursor:pointer;padding:0}
+button[aria-pressed=true]{background:#fff;color:#0c4d40}
+:focus-visible{outline:3px solid var(--warn);outline-offset:2px}
+.unit{font-size:14px;margin-bottom:12px}
+.chart{position:relative;padding-left:44px;font-size:13px;line-height:1;color:var(--soft);font-variant-numeric:tabular-nums}
+#grid span{position:absolute;left:0;right:0}
+#grid span::after{content:"";position:absolute;left:44px;right:0;top:0;border-top:1px solid var(--line)}
+#grid b{position:absolute;left:0;top:-6px;font-weight:400}
+#ticks{display:flex;padding-top:10px}
+#ticks span{flex:1;display:flex;justify-content:center;white-space:nowrap}
+#ticks span:not(:empty){position:relative}
+#ticks span:not(:empty)::before{content:"";position:absolute;top:-10px;left:50%;height:6px;border-left:1px solid var(--soft)}
+.bars{position:relative;display:flex;align-items:flex-end;height:150px;gap:6px}
+.bars i{flex:1;background:#fff;border-radius:5px 5px 0 0;min-height:3px}
+.bars i.far{opacity:.5}
+.rows span{white-space:pre-line}
+.rows{list-style:none;margin:0;padding:0 0 36px}
+.rows li{display:grid;grid-template-columns:4.6em 1fr auto;gap:2px 12px;padding:13px 0;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+.rows b:last-of-type{text-align:right}
+.rows .far b{font-weight:500;color:var(--soft)}
+.note{font-size:14px;padding:14px 0 0}
+main{padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+.screen{padding-top:12px}
+.two{grid-template-columns:repeat(2,1fr);margin:8px 0 28px}
+#news p{margin-top:14px}
+.gap{margin-top:36px}
+dl{margin:20px 0 0}
+dt{font-weight:700;padding-top:14px;border-top:1px solid var(--line)}
+dd{margin:4px 0 14px;color:var(--soft)}
+nav{position:fixed;inset:auto 0 0;background:var(--deep);padding:10px max(12px,env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
+nav div{max-width:656px;margin:auto;display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+nav button{background:none;color:var(--soft);height:48px}
+.road{font-size:clamp(30px,9vw,40px);font-weight:700;line-height:1.2;margin:0 0 6px}
+.road.bad{color:var(--warn)}
+.links{margin-top:20px}.links a{color:var(--ink);display:inline-block;padding:10px 0;margin-right:22px;text-underline-offset:4px}
+</style>
+</head>
+<body>
+<main class="in">
+<header><div class="top"><h1>Bear Valley</h1><p class="soft" id="asof"></p></div></header>
+<section class="screen" id="snow">
+  <div id="empty" hidden>
+    <h2>No forecast to show yet</h2>
+    <p class="soft">Open this page by tapping the Bear Valley widget. The widget brings the numbers with it.</p>
+  </div>
+  <div id="full" hidden>
+    <p class="soft" id="label"></p>
+    <p class="big" id="total"></p>
+    <p class="soft" id="about"></p>
+    <a class="alert" id="alert" href="https://forecast.weather.gov/MapClick.php?lat=38.4814&lon=-120.0428" hidden></a>
+    <div class="tabs" id="tabs" role="group" aria-label="Forecast length"></div>
+    <p class="soft unit" id="unit"></p>
+    <div class="chart" aria-hidden="true"><div id="grid"></div><div class="bars" id="bars"></div><div id="ticks"></div></div>
+    <p class="soft note" id="note"></p>
+    <ul class="rows" id="rows"></ul>
+  </div>
+  <p class="links"><a href="https://forecast.weather.gov/MapClick.php?lat=38.4814&lon=-120.0428">National Weather Service</a><a href="https://open-meteo.com/">Days 8 to 15: Open-Meteo</a></p>
+</section>
+<section class="screen" id="hwy" hidden>
+  <p class="soft">Highway 4, Arnold to Mt Reba</p>
+  <p class="road" id="road"></p>
+  <p class="soft" id="roadnote"></p>
+  <p class="links"><a href="https://roads.dot.ca.gov/roadscell.php?roadnumber=4">Live Caltrans report</a><a href="https://quickmap.dot.ca.gov/">QuickMap</a></p>
+</section>
+<section class="screen" id="latest" hidden>
+  <div class="tabs two" id="kinds" role="group" aria-label="The Latest, source"></div>
+  <div id="report">
+    <p class="soft" id="newsday"></p>
+    <p class="road" id="newstitle"></p>
+    <div id="news"></div>
+    <p class="links"><a href="https://www.bearvalley.com/the-latest">Open on bearvalley.com</a></p>
+  </div>
+  <div id="detail" hidden>
+    <p class="soft">National Weather Service, near Bear Valley at 8,012 ft</p>
+    <p class="road">Detailed forecast</p>
+    <dl id="periods"></dl>
+    <p class="links"><a href="https://forecast.weather.gov/MapClick.php?lat=38.4814&lon=-120.0428">Open on weather.gov</a></p>
+  </div>
+</section>
+</main>
+<nav aria-label="Screens"><div id="nav"></div></nav>
+<script>
+{
+// The widget packs its data into the address, as "v1" and base 36 fields. Nothing is loaded here.
+const $ = id => document.getElementById(id), KEY = "bv-last", HOUR = 36e5, ZONE = "America/Los_Angeles";
+const WORDS = {s: "Snow", r: "Rain", t: "Storms", f: "Fog", c: "Cloudy", p: "Partly cloudy", k: "Clear"};
+const CHAIN = ["No chain controls", "Chains or snow tires required", "Chains required, except 4WD or AWD with snow tires", "Chains required on all vehicles", "Closed"];
+const say = s => s.replace(/--|-([0-9a-z]{3})/g, (m, c) => c ? String.fromCharCode(parseInt(c, 36)) : " ");
+// Version 2 of the address has short codes for common words. This list is the widget's own.
+const CODES = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPRSTUVWXY0123456789";
+const COMMON = ["\n", "\t", ". ", ", ", ".", ",", "Chance of precipitation is ", "New snow accumulation of ", " inches possible.", "The snow could be heavy at times. ", "Some thunder is also possible. ", "with gusts as high as ", " mph", "Windy, with a ", "south southwest ", "west southwest ", "Snow showers", "snow showers", "Total nighttime snow accumulation of ", "Total daytime snow accumulation of ", "Mostly cloudy, with a ", "Partly cloudy, with a ", "Partly sunny, with a ", "Mostly sunny, with a ", "Mostly clear, with a ", "Cloudy, with a ", "Sunny, with a ", "low around ", "high near ", "Low around ", "High near ", "A chance of ", "A slight chance of ", "temperature", " wind ", " night", " Night", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday", " before ", " after ", "mainly ", "likely", " and ", " the ", " with ", "100%", "%", "'", "conditions", "Snow", "snow", " to "];
+const say2 = v => (v || "").replace(/Q(.)|Z([0-9a-z]{3})|-/g, (m, q, c) => q ? COMMON[CODES.indexOf(q)] ?? "" : c ? String.fromCharCode(parseInt(c, 36)) : " ");
+const rows = v => say2(v).split("\n").filter(Boolean).map(x => x.split("\t"));
+const unpack = h => {
+  const two = h.startsWith("v2"), [nums, ...text] = h.split(two ? "ZZ" : "-ZZ"), m = /^v[12]([0-9a-z]{6})([0-9a-z]{4})([0-9a-z])([0-9a-z]{2})([0-9a-z])([0-9a-z])([0-9a-z]+)$/.exec(nums);
+  if (!m) return null;
+  const n = parseInt, at = n(m[1], 36) * 6e4, first = n(m[2], 36), nh = n(m[5], 36), nd = n(m[6], 36), body = m[7];
+  if (body.length !== nh * 6 + nd * 12) return null;
+  const f = (i, l = 2) => n(body.substr(i, l), 36);
+  const hours = Array.from({length: nh}, (_, i) => ({t: f(i * 6) - 60, gust: f(i * 6 + 2), snow: f(i * 6 + 4) / 10}));
+  const days = Array.from({length: nd}, (_, i) => { const p = nh * 6 + i * 12, x = f(p); return {day: first + i, hi: x === 1295 ? null : x - 60, lo: f(p + 2) - 60, kind: body[p + 4], far: body[p + 5] === "1", gust: f(p + 6), low: f(p + 8) / 10, high: f(p + 10) / 10}; });
+  return {at, road: m[3] === "9" ? null : +m[3], season: n(m[4], 36), hours, days, ...(two ? {alert: say2(text[0]), title: say2(text[1]), day: say2(text[2]), news: say2(text[3]), detail: rows(text[4]), log: rows(text[5])} : {detail: [], log: [], day: "", alert: say(text[0] || ""), title: say(text[1] || ""), news: say(text[2] || "")})};
+};
+const keep = {get() { try { return localStorage.getItem(KEY); } catch { return null; } }, set(v) { try { localStorage.setItem(KEY, v); } catch {} }};
+const read = () => { const h = location.hash.slice(1); let d = null; try { d = unpack(h); } catch {} if (d) { keep.set(h); return d; } try { const x = unpack(keep.get() || ""); if (x) return {...x, saved: true}; } catch {} return null; };
+const time = (ms, o) => new Intl.DateTimeFormat("en-US", {timeZone: ZONE, ...o}).format(new Date(ms));
+const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
+const range = (a, b) => { a = Math.round(a); b = Math.round(b); return (a === b ? a : a + "–" + b) + " in"; };
+let view = "7 days", d = null;
+const draw = () => {
+  $("empty").hidden = !!d; $("full").hidden = !d;
+  $("road").textContent = ""; $("asof").textContent = "";
+  if (!d) { $("roadnote").textContent = "Check the live report before you drive."; $("newstitle").textContent = "No post right now"; $("road").textContent = "No recent update"; $("news").replaceChildren(); $("periods").replaceChildren(); return; }
+  const old = Date.now() - d.at > 3 * HOUR;
+  $("asof").textContent = (d.saved ? "Saved " : "As of ") + time(d.at, old ? {weekday: "short", hour: "numeric", minute: "2-digit"} : {hour: "numeric", minute: "2-digit"});
+  const hourly = view === "Hourly", list = hourly ? d.hours : d.days.slice(0, parseInt(view)), sum = k => list.reduce((n, x) => n + x[k], 0);
+  $("label").textContent = "Snow, next " + list.length + (hourly ? " hours" : " days");
+  $("total").textContent = hourly ? range(sum("snow") * .75, sum("snow") * 1.25) : range(sum("low"), sum("high"));
+  $("about").textContent = (d.hours[0] ? d.hours[0].t + "°F now" : "") + (d.season ? (d.hours[0] ? ", " : "") + d.season + " in so far this season" : "");
+  $("alert").hidden = !d.alert; $("alert").textContent = d.alert + ": read the details";
+  for (const b of $("tabs").children) b.setAttribute("aria-pressed", b.textContent === view);
+  const mid = x => hourly ? x.snow : (x.low + x.high) / 2, most = Math.max(hourly ? .4 : 4, ...list.map(mid)), step = [.1, .2, .5, 1, 2, 5, 10, 20, 50].find(x => most / x <= 4) || 100, top = Math.ceil(most / step - .001) * step;
+  $("bars").replaceChildren(...list.map(x => { const b = el("i", null, x.far ? "far" : ""); b.style.height = mid(x) / top * 100 + "%"; return b; }));
+  const lines = Math.round(top / step), dayOf = (x, o) => new Intl.DateTimeFormat("en-US", {timeZone: "UTC", ...o}).format(new Date(x.day * 864e5));
+  $("unit").textContent = hourly ? "Inches of snow each hour" : "Inches of snow each day";
+  $("grid").replaceChildren(...Array.from({length: lines + 1}, (_, i) => { const x = el("span"); x.style.top = 150 * (1 - i / lines) + "px"; x.append(el("b", (i * step).toFixed(step < 1 ? 1 : 0) + (i === lines ? " in" : ""))); return x; }));
+  $("ticks").style.gap = list.length > 10 ? "3px" : "8px";
+  $("ticks").replaceChildren(...list.map((x, i) => el("span", hourly ? (i % 3 ? "" : time(Math.floor(d.at / HOUR) * HOUR + i * HOUR, {hour: "numeric"}).replace(/\s/g, "").toLowerCase()) : list.length > 10 ? (i % 2 ? "" : dayOf(x, {day: "numeric"})) : list.length > 7 ? dayOf(x, {day: "numeric"}) : dayOf(x, {weekday: "short"}))));
+  $("bars").style.gap = list.length > 10 ? "3px" : "8px";
+  $("note").textContent = hourly ? "Hourly snow is estimated from the forecast's precipitation." : list.some(x => x.far) ? "Pale bars are a long-range model. Treat them as a trend." : "Later days are estimates: forecasters give snow amounts only for the first few days.";
+  const h0 = Math.floor(d.at / HOUR) * HOUR;
+  $("rows").replaceChildren(...list.map((x, i) => { const li = el("li", null, x.far ? "far" : "");
+    li.append(el("b", hourly ? time(h0 + i * HOUR, {hour: "numeric"}) : new Intl.DateTimeFormat("en-US", {timeZone: "UTC", weekday: "short", day: "numeric"}).formatToParts(new Date(x.day * 864e5)).filter(p => p.type !== "literal").sort((a, b) => a.type === "weekday" ? -1 : 1).map(p => p.value).join(" ")),
+      el("span", (hourly ? x.t + "°" : WORDS[x.kind] + ", " + (x.hi == null ? "low " : x.hi + "° / ") + x.lo + "°") + (x.gust ? (hourly ? ", gusts " : "\nGusts ") + x.gust + " mph" : ""), "soft"),
+      el("b", hourly ? (x.snow < .1 ? "0 in" : x.snow.toFixed(1) + " in") : range(x.low, x.high)));
+    return li; }));
+  $("road").textContent = d.road == null || old ? "No recent update" : CHAIN[d.road]; $("road").className = "road" + (d.road && !old ? " bad" : "");
+  $("roadnote").textContent = "Conditions change fast in a storm. Check the live report before you drive.";
+  $("newsday").textContent = d.day ? "Resort report, " + d.day : "Resort report"; $("newstitle").textContent = d.title || "No report right now";
+  $("news").replaceChildren(...(d.news || "Your widget has no report text right now. Tap its refresh button, or read the report with the link below.").split("\n").map(x => el("p", x)));
+  $("periods").replaceChildren(...(d.detail.length ? d.detail : [["Not here yet", "Your widget has no detailed forecast right now. Tap its refresh button, or read it on weather.gov."]]).flatMap(([a, b]) => [el("dt", a), el("dd", b)]));
+};
+$("tabs").append(...["Hourly", "7 days", "10 days", "15 days"].map(v => { const b = el("button", v); b.type = "button"; b.addEventListener("click", () => { view = v; draw(); }); return b; }));
+const SCREENS = [["snow", "Snow"], ["latest", "The Latest"], ["hwy", "Highway 4"]];
+const go = id => { SCREENS.forEach(([k], i) => { $(k).hidden = k !== id; $("nav").children[i].setAttribute("aria-pressed", k === id); }); scrollTo(0, 0); };
+$("nav").append(...SCREENS.map(([id, name]) => { const b = el("button", name); b.type = "button"; b.addEventListener("click", () => go(id)); return b; }));
+go("snow");
+const KINDS = [["report", "Resort report"], ["detail", "Weather.gov detail"]], pick = id => KINDS.forEach(([k], i) => { $(k).hidden = k !== id; $("kinds").children[i].setAttribute("aria-pressed", k === id); });
+$("kinds").append(...KINDS.map(([id, name]) => { const b = el("button", name); b.type = "button"; b.addEventListener("click", () => pick(id)); return b; }));
+pick("report");
+const start = () => { d = read(); draw(); };
+addEventListener("hashchange", start);
+start();
+}
+</script>
+</body>
+</html>
