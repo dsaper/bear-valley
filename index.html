@@ -64,8 +64,8 @@ nav button{background:none;color:var(--soft);height:48px}
 <header><div class="top"><h1>Bear Valley</h1><p class="soft" id="asof"></p></div></header>
 <section class="screen" id="snow">
   <div id="empty" hidden>
-    <h2>No forecast to show yet</h2>
-    <p class="soft">Open this page by tapping the Bear Valley widget. The widget brings the numbers with it.</p>
+    <h2 id="emptytitle"></h2>
+    <p class="soft" id="emptytext"></p>
   </div>
   <div id="full" hidden>
     <p class="soft" id="label"></p>
@@ -85,6 +85,7 @@ nav button{background:none;color:var(--soft);height:48px}
   <div id="report">
     <p class="soft" id="newsday"></p>
     <p class="road" id="newstitle"></p>
+    <p class="soft" id="newsnote" hidden></p>
     <div id="news"></div>
     <p class="links"><a href="https://www.bearvalley.com/the-latest">Open on bearvalley.com</a></p>
   </div>
@@ -99,7 +100,7 @@ nav button{background:none;color:var(--soft);height:48px}
 <nav aria-label="Screens"><div id="nav"></div></nav>
 <script>
 {
-// The widget packs its data into the address, as "v1" and base 36 fields. Nothing is loaded here.
+// The widget packs its data into the address, in base 36 fields.
 const $ = id => document.getElementById(id), KEY = "bv-last", HOUR = 36e5, ZONE = "America/Los_Angeles";
 const WORDS = {s: "Snow", r: "Rain", t: "Storms", f: "Fog", c: "Cloudy", p: "Partly cloudy", k: "Clear"};
 const CHAIN = ["no chain controls", "chains or snow tires", "chains, or 4WD with snow tires", "chains on all vehicles", "closed"];
@@ -120,7 +121,65 @@ const unpack = h => {
   return {at, road: m[3] === "9" ? null : +m[3], season: n(m[4], 36), hours, days, ...(two ? {alert: say2(text[0]), title: say2(text[1]), day: say2(text[2]), news: say2(text[3]), detail: rows(text[4]), log: rows(text[5])} : {detail: [], log: [], day: "", alert: say(text[0] || ""), title: say(text[1] || ""), news: say(text[2] || "")})};
 };
 const keep = {get() { try { return localStorage.getItem(KEY); } catch { return null; } }, set(v) { try { localStorage.setItem(KEY, v); } catch {} }};
-const read = () => { const h = location.hash.slice(1); let d = null; try { d = unpack(h); } catch {} if (d) { keep.set(h); return d; } try { const x = unpack(keep.get() || ""); if (x) return {...x, saved: true}; } catch {} return null; };
+const read = () => { const h = location.hash.slice(1); let d = null; try { d = unpack(h); } catch {} if (d) { keep.set(h); return d; } try { const x = unpack(keep.get() || ""); if (x) return x; } catch {} return null; };
+// The page loads the forecast and the chain controls itself, each time it opens. The resort's site does not let other pages read it, so its report comes with a tap on the widget.
+const DAY = 864e5, POINT = "https://forecast.weather.gov/MapClick.php?lat=38.4814&lon=-120.0428&FcstType=", LIVE = "bv-live";
+const METEO = "https://api.open-meteo.com/v1/forecast?latitude=38.4814&longitude=-120.0428&elevation=2442&daily=weather_code,temperature_2m_max,temperature_2m_min,snowfall_sum,wind_gusts_10m_max&forecast_days=16&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch&timezone=America%2FLos_Angeles";
+const SIGNS = "https://cwwp2.dot.ca.gov/data/d10/cc/ccStatusD10.json";
+const plain = s => String(s ?? "").replace(/<!\[CDATA\[|\]\]>/g, "").replace(/<[^>]+>/g, " ").replace(/&#(x[0-9a-f]+|\d+);/gi, (m, c) => String.fromCharCode(/^x/i.test(c) ? parseInt(c.slice(1), 16) : +c)).replace(/&quot;/g, '"').replace(/&#39;|&rsquo;/g, "'").replace(/&nbsp;|&#160;/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
+const localDay = ms => new Intl.DateTimeFormat("en-CA", {timeZone: ZONE, year: "numeric", month: "2-digit", day: "2-digit"}).format(new Date(ms));
+const kindOf = w => (/thunder/i.test(w) && !/snow/i.test(w) ? "storm" : /snow|blizzard|flurr|wintry|sleet/i.test(w) ? "snow" : /rain|shower|drizzle/i.test(w) ? "rain" : /fog|smoke|haze/i.test(w) ? "fog" : /partly|mostly (sunny|clear)/i.test(w) ? "partly" : /cloud|overcast/i.test(w) ? "cloud" : "clear");
+const codeKind = c => (c >= 95 ? "storm" : (c >= 71 && c <= 77) || c === 85 || c === 86 ? "snow" : c >= 51 ? "rain" : c >= 45 ? "fog" : c === 3 ? "cloud" : c ? "partly" : "clear");
+// "New snow accumulation of 18 to 24 inches possible" gives [18, 24]. null: the forecaster gave no amount.
+const inches = text => {
+  const m = /accumulations? of (.{1,40}?)\s+inch/i.exec(text);
+  if (!m) return null;
+  if (/half/i.test(m[1])) return [0, 0.5];
+  const n = (m[1].match(/\d+(\.\d+)?/g) || ["1"]).map(Number);
+  return /less than/i.test(m[1]) ? [0, n[0]] : [n[0], n[1] ?? n[0]];
+};
+// Snow from an hour's liquid: about 10 to 1 when cold, less near freezing, none above 36 F.
+const fluff = (water, temp) => water * (temp <= 31 ? 10 : temp <= 34 ? 8 : temp <= 36 ? 4 : 0);
+const readHours = xml => {
+  const block = (tag, type) => (new RegExp("<" + tag + "[^>]*type=[\"']" + type + "[\"'][^>]*>([\\s\\S]*?)</" + tag + ">").exec(xml) || [])[1] ?? "";
+  const values = b => [...b.matchAll(/<value[^>]*?(?:\/>|>([^<]*)<\/value>)/g)].map(m => (m[1] ? +m[1] : null));
+  const temp = values(block("temperature", "hourly")), gust = values(block("wind-speed", "gust")), water = values(block("hourly-qpf", "floating"));
+  return [...xml.matchAll(/<start-valid-time[^>]*>([^<]+)</g)].map((m, i) => ({ at: Date.parse(m[1]), temp: temp[i], gust: gust[i] ?? 0, snow: fluff(water[i] ?? 0, temp[i] ?? 40) })).filter(h => h.temp != null && h.at);
+};
+const readDays = (json, hours) => {
+  const j = JSON.parse(json), days = [], at = j.time.startValidTime.map(t => Date.parse(t));
+  at.forEach((start, i) => {
+    const date = localDay(start), text = j.data.text[i] ?? "", end = at[i + 1] ?? start + DAY / 2, t = +j.data.temperature[i];
+    let d = days.find(x => x.date === date);
+    if (!d) days.push(d = { date, hi: null, lo: null, kind: kindOf(j.data.weather[i] ?? ""), gust: 0, low: 0, high: 0 });
+    if (j.time.tempLabel[i] === "High") d.hi = t; else d.lo = t;
+    const guess = hours.filter(h => h.at >= start && h.at < end).reduce((n, h) => n + h.snow, 0), said = inches(text) ?? [guess * 0.75, guess * 1.25];
+    d.low += said[0]; d.high += said[1];
+    d.gust = Math.max(d.gust, +(/gusts as high as (\d+)/i.exec(text) || [])[1] || 0);
+  });
+  const alerts = (j.data.hazard ?? []).map((name, i) => ({ name: plain(name), url: plain(j.data.hazardUrl?.[i]) })).filter(a => /warning|watch|advisory/i.test(a.name));
+  const rank = a => (/warning/i.test(a.name) ? 0 : /watch/i.test(a.name) ? 1 : 2);
+  const detail = j.time.startPeriodName.map((name, i) => [plain(name), plain(j.data.text[i])]).filter(x => x[1]);
+  return { days, detail, alert: alerts.sort((a, b) => rank(a) - rank(b))[0] ?? null };
+};
+const readModel = json => { const x = JSON.parse(json).daily; return x.time.map((date, i) => { const s = x.snowfall_sum[i] ?? 0; return {date, hi: x.temperature_2m_max[i], lo: x.temperature_2m_min[i], kind: codeKind(x.weather_code[i]), gust: x.wind_gusts_10m_max[i] ?? 0, low: s * .5, high: s * 1.5, model: true}; }).filter(x => x.hi != null); };
+const readSigns = json => {
+  const signs = JSON.parse(json).data.map(x => x.cc).filter(c => c.location.route === "SR-4" && c.inService === "true" && ((c.location.county === "Calaveras" && +c.location.postmile >= 39) || (c.location.county === "Alpine" && +c.location.postmile <= 2.9)))
+    .map(c => ({ name: c.location.locationName.toLowerCase().replace(/\b[a-z]/g, l => l.toUpperCase()), mile: +c.location.postmile + (c.location.county === "Alpine" ? 100 : 0), level: /closed/i.test(c.statusData.status) ? 4 : +(/R-?(\d)/.exec(c.statusData.status) || [])[1] || 0 })).sort((a, b) => a.mile - b.mile);
+  return signs.length ? Math.max(...signs.map(s => s.level)) : null;
+};
+const LETTER = {snow: "s", rain: "r", storm: "t", fog: "f", cloud: "c", partly: "p", clear: "k"}, dayNo = date => Math.round(Date.parse(date) / DAY);
+const toDay = x => ({day: dayNo(x.date), hi: x.hi == null ? null : Math.round(x.hi), lo: Math.round(x.lo ?? x.hi), kind: LETTER[x.kind], far: !!x.model, gust: Math.round(x.gust), low: x.low, high: x.high});
+const load = async before => {
+  const get = (url, use) => fetch(url, {signal: AbortSignal.timeout(15000)}).then(r => { if (!r.ok) throw new Error("HTTP " + r.status); return r.text(); }).then(use).catch(e => { console.log(url.slice(8, 40), e.message); return null; });
+  const [hours, json, model, road] = await Promise.all([get(POINT + "digitalDWML", readHours), get(POINT + "json", x => x), get(METEO, readModel), get(SIGNS, readSigns)]);
+  let main = null; try { main = json && readDays(json, hours ?? []); } catch (e) { console.log(e.message); }
+  if (!main?.days.length || !hours?.length) return null;
+  const at = Date.now(), days = main.days.map(toDay), last = days[days.length - 1].day;
+  const far = (model ? model.map(toDay) : before?.days.filter(x => x.far) ?? []).filter(x => x.day > last);
+  return {at, road, hours: hours.filter(h => h.at + HOUR > at).slice(0, 24).map(h => ({t: h.temp, gust: h.gust, snow: h.snow})), days: [...days, ...far].slice(0, 15), alert: main.alert?.name ?? "", detail: main.detail};
+};
+const stored = () => { try { const x = JSON.parse(localStorage.getItem(LIVE)); return x?.at && x.days?.length ? x : null; } catch { return null; } };
 const time = (ms, o) => new Intl.DateTimeFormat("en-US", {timeZone: ZONE, ...o}).format(new Date(ms));
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
 const range = (a, b) => { a = Math.round(a); b = Math.round(b); return (a === b ? a : a + "–" + b) + " in"; };
@@ -128,13 +187,13 @@ let view = "7 days", d = null;
 const draw = () => {
   $("empty").hidden = !!d; $("full").hidden = !d;
   $("road").textContent = "Highway 4: Caltrans report"; $("asof").textContent = "";
-  if (!d) { $("newstitle").textContent = "No post right now"; $("news").replaceChildren(); $("periods").replaceChildren(); return; }
+  if (!d) { $("emptytitle").textContent = failed ? "The forecast did not load" : "Loading the forecast"; $("emptytext").textContent = failed ? "Check your connection, then open the page again." : ""; $("newstitle").textContent = "No post right now"; $("news").replaceChildren(); $("periods").replaceChildren(); return; }
   const old = Date.now() - d.at > 3 * HOUR;
-  $("asof").textContent = (d.saved ? "Saved " : "As of ") + time(d.at, old ? {weekday: "short", hour: "numeric", minute: "2-digit"} : {hour: "numeric", minute: "2-digit"});
+  $("asof").textContent = busy && Date.now() - d.at > 10 * 6e4 ? "Updating" : (failed ? "Not updated since " : "As of ") + time(d.at, old ? {weekday: "short", hour: "numeric", minute: "2-digit"} : {hour: "numeric", minute: "2-digit"});
   const hourly = view === "Hourly", list = hourly ? d.hours : d.days.slice(0, parseInt(view)), sum = k => list.reduce((n, x) => n + x[k], 0);
   $("label").textContent = "Snow, next " + list.length + (hourly ? " hours" : " days");
   $("total").textContent = hourly ? range(sum("snow") * .75, sum("snow") * 1.25) : range(sum("low"), sum("high"));
-  $("about").textContent = (d.hours[0] ? d.hours[0].t + "°F now" : "") + (d.season ? (d.hours[0] ? ", " : "") + d.season + " in so far this season" : "");
+  $("about").textContent = (d.hours[0] ? d.hours[0].t + "°F now" : "") + (d.season && Date.now() - d.newsAt < 36 * HOUR ? (d.hours[0] ? ", " : "") + d.season + " in so far this season" : "");
   $("alert").hidden = !d.alert; $("alert").textContent = d.alert + ": read the details";
   for (const b of $("tabs").children) b.setAttribute("aria-pressed", b.textContent === view);
   const mid = x => hourly ? x.snow : (x.low + x.high) / 2, most = Math.max(hourly ? .4 : 4, ...list.map(mid)), step = [.1, .2, .5, 1, 2, 5, 10, 20, 50].find(x => most / x <= 4) || 100, top = Math.ceil(most / step - .001) * step;
@@ -154,8 +213,10 @@ const draw = () => {
     return li; }));
   if (d.road != null && !old) $("road").textContent = "Highway 4: " + CHAIN[d.road];
   $("newsday").textContent = d.day ? "Resort report, " + d.day : "Resort report"; $("newstitle").textContent = d.title || "No report right now";
-  $("news").replaceChildren(...(d.news || "Your widget has no report text right now. Tap its refresh button, or read the report with the link below.").split("\n").map(x => el("p", x)));
-  $("periods").replaceChildren(...(d.detail.length ? d.detail : [["Not here yet", "Your widget has no detailed forecast right now. Tap its refresh button, or read it on weather.gov."]]).flatMap(([a, b]) => [el("dt", a), el("dd", b)]));
+  const late = !d.news || Date.now() - d.newsAt > 12 * HOUR;
+  $("newsnote").hidden = !late; $("newsnote").textContent = d.news ? "This copy is from " + time(d.newsAt, {weekday: "short", hour: "numeric", minute: "2-digit"}) + ". For the newest report, tap your widget or use the link below." : "The resort report comes with a tap on your widget. You can also read it with the link below.";
+  $("news").replaceChildren(...(d.news ? d.news.split("\n") : []).map(x => el("p", x)));
+  $("periods").replaceChildren(...(d.detail.length ? d.detail : [["Not here yet", "The detailed forecast did not load. You can read it on weather.gov."]]).flatMap(([a, b]) => [el("dt", a), el("dd", b)]));
 };
 $("tabs").append(...["Hourly", "7 days", "10 days", "15 days"].map(v => { const b = el("button", v); b.type = "button"; b.addEventListener("click", () => { view = v; draw(); }); return b; }));
 const SCREENS = [["snow", "Snow"], ["latest", "The Latest"]];
@@ -165,8 +226,18 @@ go("snow");
 const KINDS = [["detail", "Weather.gov detail"], ["report", "Resort report"]], pick = id => KINDS.forEach(([k], i) => { $(k).hidden = k !== id; $("kinds").children[i].setAttribute("aria-pressed", k === id); });
 $("kinds").append(...KINDS.map(([id, name]) => { const b = el("button", name); b.type = "button"; b.addEventListener("click", () => pick(id)); return b; }));
 pick("detail");
-const start = () => { d = read(); draw(); };
+let busy = false, failed = false;
+const pickNewest = () => { const w = read(), x = stored(), report = w ? {title: w.title, day: w.day, news: w.news, season: w.season, newsAt: w.at} : {title: "", day: "", news: "", season: 0, newsAt: 0}; return x && (!w || x.at > w.at) ? {...x, ...report} : w ? {...w, ...report} : null; };
+const refresh = async () => {
+  if (busy || (d && Date.now() - d.at < 10 * 6e4 && stored()?.at === d.at)) return;
+  busy = true; draw();
+  const x = await load(d); busy = false; failed = !x;
+  if (x) { try { localStorage.setItem(LIVE, JSON.stringify(x)); } catch {} const w = pickNewest(); d = {...(w ?? {title: "", day: "", news: "", season: 0, newsAt: 0}), ...x}; }
+  draw();
+};
+const start = () => { d = pickNewest(); draw(); refresh(); };
 addEventListener("hashchange", start);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
 start();
 }
 </script>
