@@ -53,10 +53,9 @@ dl{margin:20px 0 0}
 dt{font-weight:700;padding-top:14px;border-top:1px solid var(--line)}
 dd{margin:4px 0 14px;color:var(--soft)}
 nav{position:fixed;inset:auto 0 0;background:var(--deep);padding:10px max(12px,env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
-nav div{max-width:656px;margin:auto;display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+nav div{max-width:656px;margin:auto;display:grid;grid-template-columns:repeat(2,1fr);gap:6px}
 nav button{background:none;color:var(--soft);height:48px}
 .road{font-size:clamp(30px,9vw,40px);font-weight:700;line-height:1.2;margin:0 0 6px}
-.road.bad{color:var(--warn)}
 .links{margin-top:20px}.links a{color:var(--ink);display:inline-block;padding:10px 0;margin-right:22px;text-underline-offset:4px}
 </style>
 </head>
@@ -79,13 +78,7 @@ nav button{background:none;color:var(--soft);height:48px}
     <p class="soft note" id="note"></p>
     <ul class="rows" id="rows"></ul>
   </div>
-  <p class="links"><a href="https://forecast.weather.gov/MapClick.php?lat=38.4814&lon=-120.0428">National Weather Service</a><a href="https://open-meteo.com/">Days 8 to 15: Open-Meteo</a></p>
-</section>
-<section class="screen" id="hwy" hidden>
-  <p class="soft">Highway 4, Arnold to Mt Reba</p>
-  <p class="road" id="road"></p>
-  <p class="soft" id="roadnote"></p>
-  <p class="links"><a href="https://roads.dot.ca.gov/roadscell.php?roadnumber=4">Live Caltrans report</a><a href="https://quickmap.dot.ca.gov/">QuickMap</a></p>
+  <p class="links"><a id="road" href="https://roads.dot.ca.gov/roadscell.php?roadnumber=4">Highway 4: Caltrans report</a><a href="https://forecast.weather.gov/MapClick.php?lat=38.4814&lon=-120.0428">National Weather Service</a><a href="https://open-meteo.com/">Days 8 to 15: Open-Meteo</a></p>
 </section>
 <section class="screen" id="latest" hidden>
   <div class="tabs two" id="kinds" role="group" aria-label="The Latest, source"></div>
@@ -109,7 +102,7 @@ nav button{background:none;color:var(--soft);height:48px}
 // The widget packs its data into the address, as "v1" and base 36 fields. Nothing is loaded here.
 const $ = id => document.getElementById(id), KEY = "bv-last", HOUR = 36e5, ZONE = "America/Los_Angeles";
 const WORDS = {s: "Snow", r: "Rain", t: "Storms", f: "Fog", c: "Cloudy", p: "Partly cloudy", k: "Clear"};
-const CHAIN = ["No chain controls", "Chains or snow tires required", "Chains required, except 4WD or AWD with snow tires", "Chains required on all vehicles", "Closed"];
+const CHAIN = ["no chain controls", "chains or snow tires", "chains, or 4WD with snow tires", "chains on all vehicles", "closed"];
 const say = s => s.replace(/--|-([0-9a-z]{3})/g, (m, c) => c ? String.fromCharCode(parseInt(c, 36)) : " ");
 // Version 2 of the address has short codes for common words. This list is the widget's own.
 const CODES = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPRSTUVWXY0123456789";
@@ -134,8 +127,8 @@ const range = (a, b) => { a = Math.round(a); b = Math.round(b); return (a === b 
 let view = "7 days", d = null;
 const draw = () => {
   $("empty").hidden = !!d; $("full").hidden = !d;
-  $("road").textContent = ""; $("asof").textContent = "";
-  if (!d) { $("roadnote").textContent = "Check the live report before you drive."; $("newstitle").textContent = "No post right now"; $("road").textContent = "No recent update"; $("news").replaceChildren(); $("periods").replaceChildren(); return; }
+  $("road").textContent = "Highway 4: Caltrans report"; $("asof").textContent = "";
+  if (!d) { $("newstitle").textContent = "No post right now"; $("news").replaceChildren(); $("periods").replaceChildren(); return; }
   const old = Date.now() - d.at > 3 * HOUR;
   $("asof").textContent = (d.saved ? "Saved " : "As of ") + time(d.at, old ? {weekday: "short", hour: "numeric", minute: "2-digit"} : {hour: "numeric", minute: "2-digit"});
   const hourly = view === "Hourly", list = hourly ? d.hours : d.days.slice(0, parseInt(view)), sum = k => list.reduce((n, x) => n + x[k], 0);
@@ -159,14 +152,13 @@ const draw = () => {
       el("span", (hourly ? x.t + "°" : WORDS[x.kind] + ", " + (x.hi == null ? "low " : x.hi + "° / ") + x.lo + "°") + (x.gust ? (hourly ? ", gusts " : "\nGusts ") + x.gust + " mph" : ""), "soft"),
       el("b", hourly ? (x.snow < .1 ? "0 in" : x.snow.toFixed(1) + " in") : range(x.low, x.high)));
     return li; }));
-  $("road").textContent = d.road == null || old ? "No recent update" : CHAIN[d.road]; $("road").className = "road" + (d.road && !old ? " bad" : "");
-  $("roadnote").textContent = "Conditions change fast in a storm. Check the live report before you drive.";
+  if (d.road != null && !old) $("road").textContent = "Highway 4: " + CHAIN[d.road];
   $("newsday").textContent = d.day ? "Resort report, " + d.day : "Resort report"; $("newstitle").textContent = d.title || "No report right now";
   $("news").replaceChildren(...(d.news || "Your widget has no report text right now. Tap its refresh button, or read the report with the link below.").split("\n").map(x => el("p", x)));
   $("periods").replaceChildren(...(d.detail.length ? d.detail : [["Not here yet", "Your widget has no detailed forecast right now. Tap its refresh button, or read it on weather.gov."]]).flatMap(([a, b]) => [el("dt", a), el("dd", b)]));
 };
 $("tabs").append(...["Hourly", "7 days", "10 days", "15 days"].map(v => { const b = el("button", v); b.type = "button"; b.addEventListener("click", () => { view = v; draw(); }); return b; }));
-const SCREENS = [["snow", "Snow"], ["latest", "The Latest"], ["hwy", "Highway 4"]];
+const SCREENS = [["snow", "Snow"], ["latest", "The Latest"]];
 const go = id => { SCREENS.forEach(([k], i) => { $(k).hidden = k !== id; $("nav").children[i].setAttribute("aria-pressed", k === id); }); scrollTo(0, 0); };
 $("nav").append(...SCREENS.map(([id, name]) => { const b = el("button", name); b.type = "button"; b.addEventListener("click", () => go(id)); return b; }));
 go("snow");
